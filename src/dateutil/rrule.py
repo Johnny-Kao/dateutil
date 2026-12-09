@@ -208,15 +208,28 @@ class rrulebase:
                 pass
         return self._len
 
+    def _can_bisect_cache(self, lower, *other_bounds):
+        if not self._cache_complete or len(self._cache) <= _CACHE_BISECT_THRESHOLD:
+            return False
+
+        # Across a DST transition, wall-clock order need not be UTC order.
+        # A single rule uses one tzinfo throughout; sets may mix zones.
+        first = self._cache[0]
+        if not isinstance(first, datetime.datetime):
+            return False
+        zone = first.tzinfo
+        if zone is not None and type(self) is not rrule:
+            return False
+        for bound in (lower,) + other_bounds:
+            if not isinstance(bound, datetime.datetime) or bound.tzinfo is not zone:
+                return False
+        return self._cache[_CACHE_BISECT_THRESHOLD] <= lower
+
     def before(self, dt, inc=False):
         """Returns the last recurrence before the given datetime instance. The
         inc keyword defines what happens if dt is an occurrence. With
         inc=True, if dt itself is an occurrence, it will be returned."""
-        if (
-            self._cache_complete
-            and len(self._cache) > _CACHE_BISECT_THRESHOLD
-            and self._cache[_CACHE_BISECT_THRESHOLD] <= dt
-        ):
+        if self._can_bisect_cache(dt):
             if inc:
                 i = bisect.bisect_right(self._cache, dt)
             else:
@@ -243,11 +256,7 @@ class rrulebase:
         """Returns the first recurrence after the given datetime instance. The
         inc keyword defines what happens if dt is an occurrence. With
         inc=True, if dt itself is an occurrence, it will be returned."""
-        if (
-            self._cache_complete
-            and len(self._cache) > _CACHE_BISECT_THRESHOLD
-            and self._cache[_CACHE_BISECT_THRESHOLD] <= dt
-        ):
+        if self._can_bisect_cache(dt):
             if inc:
                 i = bisect.bisect_left(self._cache, dt)
             else:
@@ -288,12 +297,7 @@ class rrulebase:
         :yields: Yields a sequence of `datetime` objects.
         """
 
-        if (
-            self._cache_complete
-            and (count is None or isinstance(count, int))
-            and len(self._cache) > _CACHE_BISECT_THRESHOLD
-            and self._cache[_CACHE_BISECT_THRESHOLD] <= dt
-        ):
+        if (count is None or isinstance(count, int)) and self._can_bisect_cache(dt):
             if inc:
                 i = bisect.bisect_left(self._cache, dt)
             else:
@@ -334,11 +338,7 @@ class rrulebase:
         The inc keyword defines what happens if after and/or before are
         themselves occurrences. With inc=True, they will be included in the
         list, if they are found in the recurrence set."""
-        if (
-            self._cache_complete
-            and len(self._cache) > _CACHE_BISECT_THRESHOLD
-            and self._cache[_CACHE_BISECT_THRESHOLD] <= after
-        ):
+        if self._can_bisect_cache(after, before):
             if inc:
                 lo = bisect.bisect_left(self._cache, after)
                 hi = bisect.bisect_right(self._cache, before)
