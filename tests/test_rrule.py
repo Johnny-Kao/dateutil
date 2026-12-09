@@ -5132,3 +5132,29 @@ def test_roundtrip_cache_setting_smoke(roundtrip, kind, state):
         assert restored._cache is None
     assert original._cache == original_cache
     assert list(restored) == list(original)
+
+
+@pytest.mark.parametrize("as_set", [False, True])
+@pytest.mark.parametrize("inc", [False, True])
+def test_completed_cache_across_spring_gap(as_set, inc):
+    eastern = tz.tzstr("EST5EDT,M3.2.0/2,M11.1.0/2")
+    start = datetime(2024, 3, 10, tzinfo=eastern)
+    rule = rrule(MINUTELY, dtstart=start, count=360, cache=True)
+    if as_set:
+        occurrences = rruleset(cache=True)
+        occurrences.rrule(rule)
+    else:
+        occurrences = rule
+
+    lower = datetime(2024, 3, 10, 6, 30, tzinfo=tz.UTC)
+    upper = lower + timedelta(minutes=5)
+
+    def query():
+        return (occurrences.before(lower, inc), occurrences.after(lower, inc),
+                list(occurrences.xafter(lower, count=4, inc=inc)),
+                occurrences.between(lower, upper, inc),
+                occurrences.between(start + timedelta(hours=1), upper, inc))
+
+    expected = query()
+    list(occurrences)
+    assert query() == expected
